@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import "./App.css";
 import Navbar from "./components/Navbar";
 
-const API_BASE_URL = "http://localhost:5000";
+const API_BASE_URL = "https://trackedge.onrender.com";
 
 // API helper
 const apiRequest = async (path, options = {}) => {
