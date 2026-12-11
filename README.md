@@ -1,41 +1,40 @@
 # TrackEdge
 
-**TrackEdge** is a full-stack student productivity and academic progress tracking application. It helps students organize their subjects, monitor syllabus completion, manage exams and assignments, and track daily study hours through a centralized dashboard.
+TrackEdge is a full-stack student productivity and academic progress tracking application. It helps students organize their subjects, monitor syllabus completion, manage exams and assignments, and track daily study hours.
 
 ## Live Demo
 
-- **Website:** https://trackedge-frontend.onrender.com
-- **GitHub Repository:** https://github.com/manavtyagii/TrackEdge
+- Website: https://trackedge-frontend.onrender.com
+- GitHub: https://github.com/manavtyagii/TrackEdge
 
 ## Features
 
-- **User Authentication:** Secure signup and login using email and password.
-- **Multi-User Support:** Separate accounts and academic data for different users.
-- **Dashboard:** Overview of academic progress and study activity.
-- **Subject Management:** Add, edit, and delete subjects.
-- **Chapter Tracking:** Organize chapters and monitor syllabus completion.
-- **Exam Management:** Keep track of upcoming exams.
-- **Assignment Management:** Organize and manage academic assignments.
-- **Daily Study Tracker:** Record study hours and monitor daily and weekly progress.
-- **Database Persistence:** Store user and academic data in MongoDB.
+- User signup and login
+- Separate academic data for different users
+- Dashboard for academic progress
+- Add, edit, and delete subjects
+- Chapter and syllabus progress tracking
+- Exam management
+- Assignment management
+- Daily study hours tracking
+- Today and last 7 days study summaries
+- MongoDB database persistence
 
 ## Tech Stack
 
-| Category | Technologies |
-|---|---|
-| Frontend | React, Vite, CSS |
-| Backend | Node.js, Express.js |
-| Database | MongoDB, Mongoose |
-| Authentication | JWT, bcryptjs |
-| Deployment | Render |
-| Version Control | Git, GitHub |
+- **Frontend:** React, Vite, CSS
+- **Backend:** Node.js, Express.js
+- **Database:** MongoDB, Mongoose
+- **Authentication:** JWT, bcryptjs
+- **Deployment:** Render
+- **Version Control:** Git and GitHub
 
 ## Project Structure
 
 ```text
 TrackEdge/
-├── frontend/       # React frontend
-├── server/         # Node.js and Express backend
+├── frontend/
+├── server/
 ├── .gitignore
 └── README.md
 ```
@@ -45,7 +44,7 @@ TrackEdge/
 ### Prerequisites
 
 - Node.js and npm
-- MongoDB Atlas account or a local MongoDB instance
+- MongoDB Atlas account or local MongoDB
 - Git
 
 ### 1. Clone the Repository
@@ -55,14 +54,14 @@ git clone https://github.com/manavtyagii/TrackEdge.git
 cd TrackEdge
 ```
 
-### 2. Set Up the Backend
+### 2. Backend Setup
 
 ```bash
 cd server
 npm install
 ```
 
-Create a `.env` file inside the `server` directory:
+Create a `.env` file inside the server folder:
 
 ```env
 PORT=5000
@@ -76,7 +75,7 @@ Start the backend:
 npm start
 ```
 
-### 3. Set Up the Frontend
+### 3. Frontend Setup
 
 Open another terminal:
 
@@ -86,11 +85,11 @@ npm install
 npm run dev
 ```
 
-Open the local URL provided by Vite in your browser.
+Open the local URL provided by Vite.
 
 ## Deployment
 
-The application is deployed using **Render**:
+TrackEdge is deployed using Render, with MongoDB Atlas as its database.
 
 - Frontend: Render Static Site
 - Backend: Render Web Service
@@ -100,14 +99,14 @@ The application is deployed using **Render**:
 
 - Passwords are hashed using bcryptjs.
 - JWT is used for authentication.
-- User-specific data is protected through authenticated backend routes.
-- Environment variables are used for sensitive configuration.
-- Database credentials and secrets should never be committed to GitHub.
+- Protected backend routes help keep user data separate.
+- Environment variables store sensitive configuration.
+- Never commit database credentials or secrets to GitHub.
 
 ## Future Improvements
 
 - Academic performance analytics
-- More detailed study reports
+- Detailed study reports
 - Improved dashboard visualizations
 - Additional productivity features
 
