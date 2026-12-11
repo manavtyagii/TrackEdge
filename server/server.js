@@ -1,4 +1,3 @@
-
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
@@ -9,6 +8,8 @@ import subjectRoutes from "./routes/subjectRoutes.js";
 import assignmentRoutes from "./routes/assignmentRoutes.js";
 import studyRoutes from "./routes/studyRoutes.js";
 import examRoutes from "./routes/examRoutes.js";
+import authRoutes from "./routes/authRoutes.js";
+import requireAuth from "./middleware/auth.js";
 
 dotenv.config();
 
@@ -21,7 +22,8 @@ app.use(cors({
     "https://trackedge-frontend.onrender.com"
   ]
 }));
-app.use(express.json());
+
+app.use(express.json({ limit: "1mb" }));
 
 app.get("/", (req, res) => {
   res.json({ message: "TrackEdge API is running!" });
@@ -36,10 +38,12 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-app.use("/api/subjects", subjectRoutes);
-app.use("/api/assignments", assignmentRoutes);
-app.use("/api/study", studyRoutes);
-app.use("/api/exams", examRoutes);
+app.use("/api/auth", authRoutes);
+
+app.use("/api/subjects", requireAuth, subjectRoutes);
+app.use("/api/assignments", requireAuth, assignmentRoutes);
+app.use("/api/study", requireAuth, studyRoutes);
+app.use("/api/exams", requireAuth, examRoutes);
 
 app.use((req, res) => {
   res.status(404).json({
@@ -52,6 +56,7 @@ const PORT = process.env.PORT || 5000;
 const startServer = async () => {
   try {
     await connectDB();
+
     app.listen(PORT, () => {
       console.log(`TrackEdge server running on port ${PORT}`);
     });

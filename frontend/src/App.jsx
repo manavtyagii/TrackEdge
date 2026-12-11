@@ -1,21 +1,26 @@
-
 import { useEffect, useMemo, useState } from "react";
 import "./App.css";
 import Navbar from "./components/Navbar";
 
-const API_BASE_URL = "https://trackedge.onrender.com";
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL || "http://localhost:5000";
 
-// API helper
+const TOKEN_KEY = "trackedge_token";
+const MIGRATION_KEY = "trackedge_local_migration_v1";
+
 const apiRequest = async (path, options = {}) => {
+  const token = localStorage.getItem(TOKEN_KEY);
+
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...options,
     headers: {
-      "Content-Type": "application/json",
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...options.headers,
     },
   });
 
-  const data = await response.json();
+  const data = await response.json().catch(() => ({}));
 
   if (!response.ok || data.success === false) {
     throw new Error(data.message || "API request failed");
@@ -24,7 +29,6 @@ const apiRequest = async (path, options = {}) => {
   return data;
 };
 
-// Helpers
 const today = () => new Date().toISOString().split("T")[0];
 
 const createId = () =>
@@ -39,106 +43,60 @@ const loadData = (key, fallback) => {
   }
 };
 
-// Supports both raw arrays and wrapped API responses
-const getItems = (data, key) => {
+const getList = (data, keys) => {
   if (Array.isArray(data)) return data;
-  if (Array.isArray(data[key])) return data[key];
-  if (Array.isArray(data.data)) return data.data;
+
+  for (const key of keys) {
+    if (Array.isArray(data?.[key])) return data[key];
+  }
+
   return [];
 };
 
-const getItem = (data, key) => {
-  return data[key] || data.data || data;
-};
-
-// Normalize MongoDB documents for frontend
 const normalizeSubject = (item) => ({
   ...item,
-  id: item.id || item._id,
+  id: String(item.id ?? item._id),
   chapters: (item.chapters || []).map((chapter) => ({
     ...chapter,
-    id: chapter.id || chapter._id,
+    id: String(chapter.id ?? chapter._id ?? createId()),
     done: Boolean(chapter.done),
   })),
 });
 
 const normalizeExam = (item) => ({
   ...item,
-  id: item.id || item._id,
-  name: item.name || item.title || "",
+  id: String(item.id ?? item._id),
+  name: item.name || item.title || "Untitled exam",
   subject: item.subject || "",
   date: item.date || "",
 });
 
 const normalizeAssignment = (item) => ({
   ...item,
-  id: item.id || item._id,
+  id: String(item.id ?? item._id),
   title: item.title || "",
   subject: item.subject || "",
   dueDate: item.dueDate || "",
   completed: Boolean(item.completed),
+  priority: item.priority || "medium",
 });
 
 const normalizeStudyLog = (item) => ({
   ...item,
-  id: item.id || item._id,
-  hours: Number(item.hours || 0),
+  id: String(item.id ?? item._id),
+  hours: Number(item.hours ?? item.duration ?? 0),
   date: item.date || "",
 });
 
-const defaultSubjects = [
-  {
-    id: createId(),
-    name: "Data Structures",
-    chapters: [
-      { id: createId(), name: "Arrays", done: true },
-      { id: createId(), name: "Linked Lists", done: true },
-      { id: createId(), name: "Trees", done: false },
-    ],
-  },
-  {
-    id: createId(),
-    name: "Database Management",
-    chapters: [
-      { id: createId(), name: "DBMS Basics", done: true },
-      { id: createId(), name: "Normalization", done: false },
-    ],
-  },
-  {
-    id: createId(),
-    name: "Operating Systems",
-    chapters: [
-      { id: createId(), name: "Processes", done: true },
-      { id: createId(), name: "Memory Management", done: false },
-    ],
-  },
-];
+function App({ user, onLogout }) {
+  const [subjects, setSubjects] = useState([]);
+  const [exams, setExams] = useState([]);
+  const [assignments, setAssignments] = useState([]);
+  const [studyLogs, setStudyLogs] = useState([]);
+  const [dailyGoal, setDailyGoal] = useState(user?.dailyGoal ?? 3);
 
-function App() {
-  // Main data
-  const [subjects, setSubjects] = useState(() =>
-    loadData("trackedge_subjects", defaultSubjects)
-  );
+  const [backendStatus, setBackendStatus] = useState("Connecting...");
 
-  const [exams, setExams] = useState(() =>
-    loadData("trackedge_exams", [])
-  );
-
-  const [assignments, setAssignments] = useState(() =>
-    loadData("trackedge_assignments", [])
-  );
-
-  const [studyLogs, setStudyLogs] = useState(() =>
-    loadData("trackedge_study_logs", [])
-  );
-
-  const [dailyGoal, setDailyGoal] = useState(() =>
-    loadData("trackedge_daily_goal", 3)
-  );
-
-  const [backendStatus, setBackendStatus] = useState("Checking...");
-
-  // Form inputs
   const [subjectName, setSubjectName] = useState("");
   const [chapterInputs, setChapterInputs] = useState({});
 
@@ -157,121 +115,128 @@ function App() {
   const [studyHours, setStudyHours] = useState("");
   const [studyDate, setStudyDate] = useState(today());
 
-  // Load all backend data and migrate existing local data if needed
+  // Load all data belonging to the authenticated user.
   useEffect(() => {
     let cancelled = false;
 
-    const loadCollection = async ({
-      path,
-      key,
-      localData,
-      normalize,
-      setData,
-      payload,
-      responseKey,
-    }) => {
-      const response = await apiRequest(path);
-      let serverItems = getItems(response, responseKey);
-
-      // Migrate existing browser data only if backend collection is empty
-      if (serverItems.length === 0 && localData.length > 0) {
-        const migrated = [];
-
-        for (const item of localData) {
-          const result = await apiRequest(path, {
-            method: "POST",
-            body: JSON.stringify(payload(item)),
-          });
-
-          migrated.push(normalize(getItem(result, key)));
-        }
-
-        serverItems = migrated;
-      } else {
-        serverItems = serverItems.map(normalize);
-      }
-
-      if (!cancelled) {
-        setData(serverItems);
-      }
-    };
-
     const loadBackendData = async () => {
       try {
-        const health = await apiRequest("/api/health");
+        await apiRequest("/api/health");
 
-        if (!health.success) {
-          throw new Error("Backend connection failed");
+        const [subjectData, examData, assignmentData, studyData] =
+          await Promise.all([
+            apiRequest("/api/subjects"),
+            apiRequest("/api/exams"),
+            apiRequest("/api/assignments"),
+            apiRequest("/api/study"),
+          ]);
+
+        let serverSubjects = getList(subjectData, ["subjects"]).map(
+          normalizeSubject
+        );
+        let serverExams = getList(examData, ["exams"]).map(normalizeExam);
+        let serverAssignments = getList(assignmentData, [
+          "assignments",
+        ]).map(normalizeAssignment);
+        let serverStudyLogs = getList(studyData, [
+          "sessions",
+          "studySessions",
+          "studyLogs",
+        ]).map(normalizeStudyLog);
+
+        // Migrate old browser data once, for the first account using this browser.
+        if (localStorage.getItem(MIGRATION_KEY) !== "done") {
+          const oldSubjects = loadData("trackedge_subjects", []);
+          const oldExams = loadData("trackedge_exams", []);
+          const oldAssignments = loadData("trackedge_assignments", []);
+          const oldStudyLogs = loadData("trackedge_study_logs", []);
+
+          if (serverSubjects.length === 0 && oldSubjects.length > 0) {
+            for (const subject of oldSubjects) {
+              const result = await apiRequest("/api/subjects", {
+                method: "POST",
+                body: JSON.stringify({
+                  ...subject,
+                  id: subject.id || createId(),
+                }),
+              });
+
+              if (result.subject) {
+                serverSubjects.push(normalizeSubject(result.subject));
+              }
+            }
+          }
+
+          if (serverExams.length === 0 && oldExams.length > 0) {
+            for (const exam of oldExams) {
+              const result = await apiRequest("/api/exams", {
+                method: "POST",
+                body: JSON.stringify({
+                  title: exam.name || exam.title,
+                  subject: exam.subject || "",
+                  date: exam.date || "",
+                }),
+              });
+
+              serverExams.push(
+                normalizeExam(result.exam || result)
+              );
+            }
+          }
+
+          if (
+            serverAssignments.length === 0 &&
+            oldAssignments.length > 0
+          ) {
+            for (const assignment of oldAssignments) {
+              const result = await apiRequest("/api/assignments", {
+                method: "POST",
+                body: JSON.stringify({
+                  title: assignment.title,
+                  subject: assignment.subject || "",
+                  dueDate: assignment.dueDate || "",
+                  completed: Boolean(assignment.completed),
+                  priority: assignment.priority || "medium",
+                }),
+              });
+
+              serverAssignments.push(
+                normalizeAssignment(result.assignment || result)
+              );
+            }
+          }
+
+          if (serverStudyLogs.length === 0 && oldStudyLogs.length > 0) {
+            for (const log of oldStudyLogs) {
+              const result = await apiRequest("/api/study", {
+                method: "POST",
+                body: JSON.stringify({
+                  subject: "",
+                  topic: "",
+                  duration: Number(log.hours || log.duration || 0),
+                  date: log.date,
+                }),
+              });
+
+              serverStudyLogs.push(
+                normalizeStudyLog(result.session || result)
+              );
+            }
+          }
+
+          localStorage.setItem(MIGRATION_KEY, "done");
         }
 
         if (cancelled) return;
 
+        setSubjects(serverSubjects);
+        setExams(serverExams);
+        setAssignments(serverAssignments);
+        setStudyLogs(serverStudyLogs);
         setBackendStatus("Connected");
-
-        await loadCollection({
-          path: "/api/subjects",
-          key: "subject",
-          responseKey: "subjects",
-          localData: subjects,
-          normalize: normalizeSubject,
-          setData: setSubjects,
-          payload: (item) => item,
-        });
-
-        await loadCollection({
-          path: "/api/exams",
-          key: "exam",
-          responseKey: "exams",
-          localData: exams,
-          normalize: normalizeExam,
-          setData: setExams,
-          payload: (item) => ({
-            id: item.id,
-            name: item.name,
-            title: item.name,
-            subject: item.subject,
-            date: item.date,
-          }),
-        });
-
-        await loadCollection({
-          path: "/api/assignments",
-          key: "assignment",
-          responseKey: "assignments",
-          localData: assignments,
-          normalize: normalizeAssignment,
-          setData: setAssignments,
-          payload: (item) => ({
-            id: item.id,
-            title: item.title,
-            subject: item.subject,
-            dueDate: item.dueDate,
-            completed: item.completed,
-          }),
-        });
-
-        await loadCollection({
-          path: "/api/study",
-          key: "study",
-          responseKey: "studyLogs",
-          localData: studyLogs,
-          normalize: normalizeStudyLog,
-          setData: setStudyLogs,
-          payload: (item) => ({
-            id: item.id,
-            hours: Number(item.hours),
-            date: item.date,
-          }),
-        });
       } catch (error) {
         console.error("Backend Error:", error);
-
-        if (!cancelled) {
-          setBackendStatus("Disconnected");
-          alert(
-            "Backend data loading failed: " + error.message
-          );
-        }
+        if (!cancelled) setBackendStatus("Disconnected");
       }
     };
 
@@ -282,41 +247,9 @@ function App() {
     };
   }, []);
 
-  // Browser storage backup
   useEffect(() => {
-    localStorage.setItem(
-      "trackedge_subjects",
-      JSON.stringify(subjects)
-    );
-  }, [subjects]);
-
-  useEffect(() => {
-    localStorage.setItem(
-      "trackedge_exams",
-      JSON.stringify(exams)
-    );
-  }, [exams]);
-
-  useEffect(() => {
-    localStorage.setItem(
-      "trackedge_assignments",
-      JSON.stringify(assignments)
-    );
-  }, [assignments]);
-
-  useEffect(() => {
-    localStorage.setItem(
-      "trackedge_study_logs",
-      JSON.stringify(studyLogs)
-    );
-  }, [studyLogs]);
-
-  useEffect(() => {
-    localStorage.setItem(
-      "trackedge_daily_goal",
-      JSON.stringify(dailyGoal)
-    );
-  }, [dailyGoal]);
+    setDailyGoal(user?.dailyGoal ?? 3);
+  }, [user?.dailyGoal]);
 
   // Subject calculations
   const totalChapters = subjects.reduce(
@@ -326,8 +259,7 @@ function App() {
 
   const completedChapters = subjects.reduce(
     (total, subject) =>
-      total +
-      subject.chapters.filter((chapter) => chapter.done).length,
+      total + subject.chapters.filter((chapter) => chapter.done).length,
     0
   );
 
@@ -337,15 +269,13 @@ function App() {
       : Math.round((completedChapters / totalChapters) * 100);
 
   const getSubjectProgress = (subject) => {
-    if (subject.chapters.length === 0) return 0;
+    if (!subject.chapters.length) return 0;
 
     const completed = subject.chapters.filter(
       (chapter) => chapter.done
     ).length;
 
-    return Math.round(
-      (completed / subject.chapters.length) * 100
-    );
+    return Math.round((completed / subject.chapters.length) * 100);
   };
 
   // Study calculations
@@ -357,7 +287,6 @@ function App() {
     .filter((log) => {
       const logDate = new Date(`${log.date}T00:00:00`);
       const currentDate = new Date(`${today()}T00:00:00`);
-
       const difference =
         (currentDate - logDate) / (1000 * 60 * 60 * 24);
 
@@ -368,12 +297,8 @@ function App() {
   const studyGoalProgress =
     dailyGoal <= 0
       ? 0
-      : Math.min(
-          Math.round((todayHours / dailyGoal) * 100),
-          100
-        );
+      : Math.min(Math.round((todayHours / dailyGoal) * 100), 100);
 
-  // Other calculations
   const pendingAssignments = assignments.filter(
     (assignment) => !assignment.completed
   ).length;
@@ -386,7 +311,7 @@ function App() {
     [exams]
   );
 
-  // Subject update
+  // Subject functions
   const updateSubject = async (updatedSubject) => {
     const data = await apiRequest(
       `/api/subjects/${updatedSubject.id}`,
@@ -397,53 +322,45 @@ function App() {
     );
 
     const savedSubject = normalizeSubject(
-      getItem(data, "subject")
+      data.subject || updatedSubject
     );
 
     setSubjects((previous) =>
       previous.map((subject) =>
-        subject.id === updatedSubject.id
-          ? savedSubject
-          : subject
+        subject.id === savedSubject.id ? savedSubject : subject
       )
     );
   };
 
-  // Subject functions
   const addSubject = async (event) => {
     event.preventDefault();
 
     const name = subjectName.trim();
-
     if (!name) return;
 
-    const alreadyExists = subjects.some(
-      (subject) =>
-        subject.name.toLowerCase() === name.toLowerCase()
-    );
-
-    if (alreadyExists) {
+    if (
+      subjects.some(
+        (subject) => subject.name.toLowerCase() === name.toLowerCase()
+      )
+    ) {
       alert("This subject already exists.");
       return;
     }
 
-    const newSubject = {
-      id: createId(),
-      name,
-      chapters: [],
-    };
-
     try {
-      const data = await apiRequest("/api/subjects", {
+      const result = await apiRequest("/api/subjects", {
         method: "POST",
-        body: JSON.stringify(newSubject),
+        body: JSON.stringify({
+          id: createId(),
+          name,
+          chapters: [],
+        }),
       });
 
       setSubjects((previous) => [
         ...previous,
-        normalizeSubject(getItem(data, "subject")),
+        normalizeSubject(result.subject || result),
       ]);
-
       setSubjectName("");
     } catch (error) {
       alert(error.message);
@@ -452,7 +369,6 @@ function App() {
 
   const editSubject = async (id, currentName) => {
     const newName = prompt("Enter new subject name:", currentName);
-
     if (newName === null) return;
 
     const trimmedName = newName.trim();
@@ -462,37 +378,33 @@ function App() {
       return;
     }
 
-    const alreadyExists = subjects.some(
-      (subject) =>
-        subject.id !== id &&
-        subject.name.toLowerCase() === trimmedName.toLowerCase()
-    );
-
-    if (alreadyExists) {
+    if (
+      subjects.some(
+        (subject) =>
+          subject.id !== id &&
+          subject.name.toLowerCase() === trimmedName.toLowerCase()
+      )
+    ) {
       alert("This subject already exists.");
       return;
     }
 
     const subject = subjects.find((item) => item.id === id);
-
     if (!subject) return;
 
     try {
-      await updateSubject({
-        ...subject,
-        name: trimmedName,
-      });
+      await updateSubject({ ...subject, name: trimmedName });
     } catch (error) {
       alert(error.message);
     }
   };
 
   const deleteSubject = async (id) => {
-    const confirmed = window.confirm(
-      "Delete this subject and all its chapters?"
-    );
-
-    if (!confirmed) return;
+    if (
+      !window.confirm("Delete this subject and all its chapters?")
+    ) {
+      return;
+    }
 
     try {
       await apiRequest(`/api/subjects/${id}`, {
@@ -510,39 +422,28 @@ function App() {
   // Chapter functions
   const addChapter = async (subjectId) => {
     const name = (chapterInputs[subjectId] || "").trim();
-
     if (!name) return;
 
-    const subject = subjects.find(
-      (item) => item.id === subjectId
-    );
-
+    const subject = subjects.find((item) => item.id === subjectId);
     if (!subject) return;
 
-    const exists = subject.chapters.some(
-      (chapter) =>
-        chapter.name.toLowerCase() === name.toLowerCase()
-    );
-
-    if (exists) {
+    if (
+      subject.chapters.some(
+        (chapter) => chapter.name.toLowerCase() === name.toLowerCase()
+      )
+    ) {
       alert("This chapter already exists.");
       return;
     }
 
-    const updatedSubject = {
-      ...subject,
-      chapters: [
-        ...subject.chapters,
-        {
-          id: createId(),
-          name,
-          done: false,
-        },
-      ],
-    };
-
     try {
-      await updateSubject(updatedSubject);
+      await updateSubject({
+        ...subject,
+        chapters: [
+          ...subject.chapters,
+          { id: createId(), name, done: false },
+        ],
+      });
 
       setChapterInputs((previous) => ({
         ...previous,
@@ -554,44 +455,34 @@ function App() {
   };
 
   const toggleChapter = async (subjectId, chapterId) => {
-    const subject = subjects.find(
-      (item) => item.id === subjectId
-    );
-
+    const subject = subjects.find((item) => item.id === subjectId);
     if (!subject) return;
 
-    const updatedSubject = {
-      ...subject,
-      chapters: subject.chapters.map((chapter) =>
-        chapter.id === chapterId
-          ? { ...chapter, done: !chapter.done }
-          : chapter
-      ),
-    };
-
     try {
-      await updateSubject(updatedSubject);
+      await updateSubject({
+        ...subject,
+        chapters: subject.chapters.map((chapter) =>
+          chapter.id === chapterId
+            ? { ...chapter, done: !chapter.done }
+            : chapter
+        ),
+      });
     } catch (error) {
       alert(error.message);
     }
   };
 
   const deleteChapter = async (subjectId, chapterId) => {
-    const subject = subjects.find(
-      (item) => item.id === subjectId
-    );
-
+    const subject = subjects.find((item) => item.id === subjectId);
     if (!subject) return;
 
-    const updatedSubject = {
-      ...subject,
-      chapters: subject.chapters.filter(
-        (chapter) => chapter.id !== chapterId
-      ),
-    };
-
     try {
-      await updateSubject(updatedSubject);
+      await updateSubject({
+        ...subject,
+        chapters: subject.chapters.filter(
+          (chapter) => chapter.id !== chapterId
+        ),
+      });
     } catch (error) {
       alert(error.message);
     }
@@ -603,32 +494,24 @@ function App() {
 
     if (!examForm.name.trim() || !examForm.date) return;
 
-    const examData = {
-      id: createId(),
-      name: examForm.name.trim(),
-      title: examForm.name.trim(),
-      subject: examForm.subject,
-      date: examForm.date,
-    };
-
     try {
-      const data = await apiRequest("/api/exams", {
+      const result = await apiRequest("/api/exams", {
         method: "POST",
-        body: JSON.stringify(examData),
+        body: JSON.stringify({
+          title: examForm.name.trim(),
+          subject: examForm.subject,
+          date: examForm.date,
+        }),
       });
 
       setExams((previous) => [
         ...previous,
-        normalizeExam(getItem(data, "exam")),
+        normalizeExam(result.exam || result),
       ]);
 
-      setExamForm({
-        name: "",
-        subject: "",
-        date: "",
-      });
+      setExamForm({ name: "", subject: "", date: "" });
     } catch (error) {
-      alert("Could not add exam: " + error.message);
+      alert(error.message);
     }
   };
 
@@ -642,7 +525,7 @@ function App() {
         previous.filter((exam) => exam.id !== id)
       );
     } catch (error) {
-      alert("Could not delete exam: " + error.message);
+      alert(error.message);
     }
   };
 
@@ -652,23 +535,21 @@ function App() {
 
     if (!assignmentForm.title.trim()) return;
 
-    const assignmentData = {
-      id: createId(),
-      title: assignmentForm.title.trim(),
-      subject: assignmentForm.subject,
-      dueDate: assignmentForm.dueDate,
-      completed: false,
-    };
-
     try {
-      const data = await apiRequest("/api/assignments", {
+      const result = await apiRequest("/api/assignments", {
         method: "POST",
-        body: JSON.stringify(assignmentData),
+        body: JSON.stringify({
+          title: assignmentForm.title.trim(),
+          subject: assignmentForm.subject,
+          dueDate: assignmentForm.dueDate,
+          completed: false,
+          priority: "medium",
+        }),
       });
 
       setAssignments((previous) => [
         ...previous,
-        normalizeAssignment(getItem(data, "assignment")),
+        normalizeAssignment(result.assignment || result),
       ]);
 
       setAssignmentForm({
@@ -677,42 +558,34 @@ function App() {
         dueDate: "",
       });
     } catch (error) {
-      alert("Could not add assignment: " + error.message);
+      alert(error.message);
     }
   };
 
   const toggleAssignment = async (id) => {
-    const assignment = assignments.find(
-      (item) => item.id === id
-    );
-
+    const assignment = assignments.find((item) => item.id === id);
     if (!assignment) return;
 
-    const updatedAssignment = {
-      ...assignment,
-      completed: !assignment.completed,
-    };
-
     try {
-      const data = await apiRequest(
-        `/api/assignments/${id}`,
-        {
-          method: "PUT",
-          body: JSON.stringify(updatedAssignment),
-        }
-      );
+      const updated = {
+        ...assignment,
+        completed: !assignment.completed,
+      };
 
-      const savedAssignment = normalizeAssignment(
-        getItem(data, "assignment")
+      const result = await apiRequest(`/api/assignments/${id}`, {
+        method: "PUT",
+        body: JSON.stringify(updated),
+      });
+
+      const saved = normalizeAssignment(
+        result.assignment || result
       );
 
       setAssignments((previous) =>
-        previous.map((item) =>
-          item.id === id ? savedAssignment : item
-        )
+        previous.map((item) => (item.id === id ? saved : item))
       );
     } catch (error) {
-      alert("Could not update assignment: " + error.message);
+      alert(error.message);
     }
   };
 
@@ -726,7 +599,7 @@ function App() {
         previous.filter((item) => item.id !== id)
       );
     } catch (error) {
-      alert("Could not delete assignment: " + error.message);
+      alert(error.message);
     }
   };
 
@@ -736,29 +609,30 @@ function App() {
 
     const hours = Number(studyHours);
 
-    if (!studyHours || hours <= 0 || !studyDate) {
+    if (!studyHours || hours <= 0 || hours > 24 || !studyDate) {
       alert("Please enter valid study hours and date.");
       return;
     }
 
     try {
-      const data = await apiRequest("/api/study", {
+      const result = await apiRequest("/api/study", {
         method: "POST",
         body: JSON.stringify({
-          id: createId(),
-          hours,
+          subject: "",
+          topic: "",
+          duration: hours,
           date: studyDate,
         }),
       });
 
       setStudyLogs((previous) => [
         ...previous,
-        normalizeStudyLog(getItem(data, "study")),
+        normalizeStudyLog(result.session || result),
       ]);
 
       setStudyHours("");
     } catch (error) {
-      alert("Could not add study record: " + error.message);
+      alert(error.message);
     }
   };
 
@@ -772,20 +646,35 @@ function App() {
         previous.filter((log) => log.id !== id)
       );
     } catch (error) {
-      alert("Could not delete study record: " + error.message);
+      alert(error.message);
+    }
+  };
+
+  const saveDailyGoal = async () => {
+    try {
+      const result = await apiRequest("/api/auth/me", {
+        method: "PATCH",
+        body: JSON.stringify({ dailyGoal }),
+      });
+
+      if (result.user?.dailyGoal) {
+        setDailyGoal(result.user.dailyGoal);
+      }
+    } catch (error) {
+      alert(error.message);
     }
   };
 
   return (
     <div className="app">
-      <Navbar />
+      <Navbar user={user} onLogout={onLogout} />
 
       <main>
         {/* Dashboard */}
         <section id="dashboard" className="dashboard-section">
           <div className="welcome-section">
             <div>
-              <h1>Welcome back, Manav!</h1>
+              <h1>Welcome back, {user?.name || "Student"}!</h1>
               <p>Ready to make progress today?</p>
               <p>Backend Status: {backendStatus}</p>
             </div>
@@ -839,7 +728,6 @@ function App() {
               value={subjectName}
               onChange={(event) => setSubjectName(event.target.value)}
             />
-
             <button type="submit">Add Subject</button>
           </form>
 
@@ -974,24 +862,17 @@ function App() {
               placeholder="Exam name"
               value={examForm.name}
               onChange={(event) =>
-                setExamForm({
-                  ...examForm,
-                  name: event.target.value,
-                })
+                setExamForm({ ...examForm, name: event.target.value })
               }
             />
 
             <select
               value={examForm.subject}
               onChange={(event) =>
-                setExamForm({
-                  ...examForm,
-                  subject: event.target.value,
-                })
+                setExamForm({ ...examForm, subject: event.target.value })
               }
             >
               <option value="">Select subject</option>
-
               {subjects.map((subject) => (
                 <option key={subject.id} value={subject.name}>
                   {subject.name}
@@ -1004,10 +885,7 @@ function App() {
               min={today()}
               value={examForm.date}
               onChange={(event) =>
-                setExamForm({
-                  ...examForm,
-                  date: event.target.value,
-                })
+                setExamForm({ ...examForm, date: event.target.value })
               }
             />
 
@@ -1024,9 +902,7 @@ function App() {
                 <div className="list-item" key={exam.id}>
                   <div>
                     <h3>{exam.name}</h3>
-                    <p>
-                      {exam.subject || "General"} · {exam.date}
-                    </p>
+                    <p>{exam.subject || "General"} · {exam.date}</p>
                   </div>
 
                   <button
@@ -1070,7 +946,6 @@ function App() {
               }
             >
               <option value="">Select subject</option>
-
               {subjects.map((subject) => (
                 <option key={subject.id} value={subject.name}>
                   {subject.name}
@@ -1168,22 +1043,22 @@ function App() {
             <input
               id="dailyGoal"
               type="number"
-              min="1"
+              min="0.5"
               max="24"
+              step="0.5"
               value={dailyGoal}
               onChange={(event) =>
                 setDailyGoal(
-                  Math.min(24, Math.max(1, Number(event.target.value)))
+                  Math.min(24, Math.max(0.5, Number(event.target.value)))
                 )
               }
+              onBlur={saveDailyGoal}
             />
 
             <div className="progress-bar">
               <div
                 className="progress-fill"
-                style={{
-                  width: `${studyGoalProgress}%`,
-                }}
+                style={{ width: `${studyGoalProgress}%` }}
               />
             </div>
 
@@ -1249,16 +1124,12 @@ function App() {
           <div className="analytics-grid">
             <div className="card">
               <h3>Chapter Completion</h3>
-              <p>
-                {completedChapters} / {totalChapters}
-              </p>
+              <p>{completedChapters} / {totalChapters}</p>
 
               <div className="progress-bar">
                 <div
                   className="progress-fill"
-                  style={{
-                    width: `${syllabusProgress}%`,
-                  }}
+                  style={{ width: `${syllabusProgress}%` }}
                 />
               </div>
 
@@ -1282,10 +1153,7 @@ function App() {
               <h3>Total Study Hours</h3>
               <p>
                 {studyLogs
-                  .reduce(
-                    (total, log) => total + Number(log.hours),
-                    0
-                  )
+                  .reduce((total, log) => total + Number(log.hours), 0)
                   .toFixed(1)}{" "}
                 hrs
               </p>
@@ -1316,15 +1184,13 @@ function App() {
         </section>
 
         {/* Profile */}
-        <section
-          id="profile"
-          className="content-section profile-section"
-        >
+        <section id="profile" className="content-section profile-section">
           <h2>My Profile</h2>
           <p>TrackEdge Student Dashboard</p>
 
           <div className="profile-card">
-            <h3>Manav</h3>
+            <h3>{user?.name || "Student"}</h3>
+            <p>{user?.email || ""}</p>
             <p>Student</p>
             <p>Keep learning. Keep growing.</p>
           </div>
@@ -1332,8 +1198,7 @@ function App() {
 
         <footer className="app-footer">
           <p>
-            © {new Date().getFullYear()} TrackEdge. Stay focused,
-            stay ahead.
+            © {new Date().getFullYear()} TrackEdge. Stay focused, stay ahead.
           </p>
         </footer>
       </main>

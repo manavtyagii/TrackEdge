@@ -1,5 +1,4 @@
-
-function Navbar() {
+function Navbar({ user, onLogout }) {
   return (
     <nav>
       <h2>TrackEdge</h2>
@@ -12,6 +11,15 @@ function Navbar() {
         <a href="#study">Study Tracker</a>
         <a href="#analytics">Analytics</a>
         <a href="#profile">Profile</a>
+
+        <button
+          type="button"
+          className="logout-btn"
+          onClick={onLogout}
+          title={`Logged in as ${user?.name || "Student"}`}
+        >
+          Logout
+        </button>
       </div>
     </nav>
   );

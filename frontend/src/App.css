@@ -81,6 +81,22 @@ nav a:hover {
   color: #38bdf8;
 }
 
+/* Logout button */
+
+.logout-btn {
+  padding: 8px 13px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 7px;
+  background: #1e40af;
+  color: white;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.logout-btn:hover {
+  background: #2563eb;
+}
+
 /* =====================================
    MAIN LAYOUT
 ===================================== */
@@ -644,6 +660,10 @@ input[type="checkbox"] {
     font-size: 12px;
   }
 
+  .logout-btn {
+    margin-top: 5px;
+  }
+
   main {
     padding: 25px 16px;
   }
@@ -752,5 +772,134 @@ input[type="checkbox"] {
 
   .item-actions {
     width: 100%;
+  }
+}
+
+/* =====================================
+   AUTHENTICATION SCREEN
+===================================== */
+
+.auth-screen {
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 24px;
+  background: linear-gradient(135deg, #eff6ff, #f5f7fb);
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 430px;
+  padding: 36px;
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 18px;
+  box-shadow: 0 12px 35px rgba(15, 23, 42, 0.08);
+}
+
+.auth-card h1,
+.auth-card h2 {
+  color: #172554;
+  text-align: center;
+  font-size: 30px;
+  font-weight: 800;
+}
+
+.auth-card > p {
+  text-align: center;
+}
+
+.auth-subtitle {
+  margin: 8px 0 25px;
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 5px;
+  margin-bottom: 22px;
+  background: #f1f5f9;
+  border-radius: 9px;
+}
+
+.auth-tabs button {
+  padding: 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #64748b;
+  font-weight: 650;
+}
+
+.auth-tabs button.active {
+  background: white;
+  color: #1d4ed8;
+  box-shadow: 0 2px 7px rgba(15, 23, 42, 0.08);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.auth-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.auth-form input {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  outline: none;
+  background: #f8fafc;
+  color: #172033;
+}
+
+.auth-form input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+.auth-form > button {
+  width: 100%;
+  padding: 13px;
+  margin-top: 4px;
+  border: none;
+  border-radius: 8px;
+  background: #2563eb;
+  color: white;
+  font-weight: 700;
+}
+
+.auth-form > button:hover {
+  background: #1d4ed8;
+}
+
+.auth-form > button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.auth-error {
+  color: #dc2626 !important;
+  font-size: 13px;
+}
+
+.auth-switch {
+  margin-top: 20px;
+}
+
+@media (max-width: 650px) {
+  .auth-card {
+    padding: 25px 20px;
   }
 }

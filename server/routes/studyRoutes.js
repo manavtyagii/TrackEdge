@@ -1,18 +1,18 @@
-
 import express from "express";
 import StudySession from "../models/StudySession.js";
 
 const router = express.Router();
 
-// Get all study sessions
 router.get("/", async (req, res) => {
   try {
-    const sessions = await StudySession.find().sort({ date: -1 });
+    const sessions = await StudySession.find({
+      userId: req.user._id
+    }).sort({ date: -1 });
 
     const formattedSessions = sessions.map((session) => ({
       ...session.toObject(),
       id: session._id.toString(),
-      hours: session.duration,
+      hours: session.duration
     }));
 
     res.json(formattedSessions);
@@ -21,33 +21,37 @@ router.get("/", async (req, res) => {
   }
 });
 
-// Add a study session
 router.post("/", async (req, res) => {
   try {
     const session = await StudySession.create({
+      userId: req.user._id,
       subject: req.body.subject || "",
       duration: Number(req.body.duration ?? req.body.hours),
       topic: req.body.topic || "",
-      date: req.body.date,
+      date: req.body.date
     });
 
     res.status(201).json({
       ...session.toObject(),
       id: session._id.toString(),
-      hours: session.duration,
+      hours: session.duration
     });
   } catch (error) {
     res.status(400).json({ message: error.message });
   }
 });
 
-// Delete a study session
 router.delete("/:id", async (req, res) => {
   try {
-    const session = await StudySession.findByIdAndDelete(req.params.id);
+    const session = await StudySession.findOneAndDelete({
+      _id: req.params.id,
+      userId: req.user._id
+    });
 
     if (!session) {
-      return res.status(404).json({ message: "Session not found" });
+      return res.status(404).json({
+        message: "Session not found"
+      });
     }
 
     res.json({ message: "Session deleted" });
