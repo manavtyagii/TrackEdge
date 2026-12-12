@@ -4,7 +4,7 @@ import App from "./App";
 import "./App.css";
 
 const API_BASE_URL =
-  import.meta.env.VITE_API_URL || "http://localhost:5000";
+  import.meta.env.VITE_API_URL || "https://trackedge.onrender.com";
 
 export default function AuthGate() {
   const [token, setToken] = useState(() => localStorage.getItem("trackedge_token"));

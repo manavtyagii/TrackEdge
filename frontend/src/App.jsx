@@ -3,8 +3,8 @@ import "./App.css";
 import Navbar from "./components/Navbar";
 
 const API_BASE_URL =
-  import.meta.env.VITE_API_URL || "http://localhost:5000";
-
+  import.meta.env.VITE_API_URL || "https://trackedge.onrender.com";
+  
 const TOKEN_KEY = "trackedge_token";
 const MIGRATION_KEY = "trackedge_local_migration_v1";
 
